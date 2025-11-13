@@ -7,8 +7,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Author: nagavamshi.dev@gmail.com
  */
-//Server instance class represents single backend server that load balancer route traffic to
- class ServerInstance {
+// Server instance class represents single backend server that load balancer
+// route requests to
+class ServerInstance {
     private final String hostname;
     private final int portNumber;
     private volatile boolean healthy;
@@ -16,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
     public ServerInstance(String hostname, int portNumber) {
         this.hostname = hostname;
         this.portNumber = portNumber;
-        this.healthy = false; // Initial state is DOWN
+        this.healthy = false; // Setting Initial state as down
     }
 
     public String getHostname() {
@@ -37,14 +38,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
     @Override
     public String toString() {
-        return hostname + ":" + portNumber + (healthy ? " [HEALTHY]" : " [DOWN]");
+        return hostname + ":" + portNumber + (healthy ? " [Healthy]" : " [Down]");
     }
 }
 // HealthMonitor continuously checks backend servers for availability
 
 class HealthMonitor extends Thread {
     private final List<ServerInstance> allServers;
-    private final long CHECK_INTERVAL_MS = 5000;
+    private final long CHECK_INTERVAL_MS = 5000; // health checker runs every 5secs to find active servers in pool
 
     public HealthMonitor(List<ServerInstance> servers) {
         this.allServers = servers;
@@ -53,7 +54,7 @@ class HealthMonitor extends Thread {
 
     @Override
     public void run() {
-        System.out.println("[HEALTH-MONITOR] Health check service started...");
+        System.out.println("[HealthMonitoring] Health check service started...");
         while (true) {
             for (ServerInstance server : allServers) {
                 boolean reachable = checkServer(server);
@@ -64,8 +65,8 @@ class HealthMonitor extends Thread {
                 }
             }
 
-            // Periodic summary only
-            StringBuilder summary = new StringBuilder("[HEALTH-MONITOR] Current statuses: ");
+            // summary only
+            StringBuilder summary = new StringBuilder("[Health-Monitoring] Current statuses: ");
             for (int i = 0; i < allServers.size(); i++) {
                 ServerInstance s = allServers.get(i);
                 summary.append(s.toString());
@@ -83,9 +84,11 @@ class HealthMonitor extends Thread {
         }
     }
 
-    //checking server is reachable 
+    // checking server is reachable
     private boolean checkServer(ServerInstance server) {
-        try (Socket s = new Socket(server.getHostname(), server.getPortNumber())) {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(server.getHostname(), server.getPortNumber()),
+                    LoadBalancer.HEALTH_CHECK_CONNECT_TIMEOUT_MS);
             return true;
         } catch (IOException e) {
             return false;
@@ -95,47 +98,57 @@ class HealthMonitor extends Thread {
 
 public class LoadBalancer {
     private static final int LOADBALANCE_PORT = 8080;
+    // timeouts
+    public static final int HEALTH_CHECK_CONNECT_TIMEOUT_MS = 1000; // 1secs for health checks
+    public static final int BACKEND_CONNECT_TIMEOUT_MS = 2000;      // 2secs when connecting to backend
+    public static final int SOCKET_READ_TIMEOUT_MS = 60000;    // 60sec read timeout for proxy sockets
     private final List<ServerInstance> activeServers = new ArrayList<ServerInstance>();
+
     private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
 
     public LoadBalancer() {
-        int[] ports = { 8081, 8082, 8083 }; //Assuming three ports
-        String host = "127.0.0.1";
-        System.out.println("[INFO] Initializing Load Balancer..."); 
+        int[] ports = { 8081,  8082, 8083 }; // Assuming three ports
+        String host = "localhost";
+        System.out.println("[Info] Initializing the Load Balancer...");
         for (int port : ports) {
-            ServerInstance server = new ServerInstance(host, port);   
+            ServerInstance server = new ServerInstance(host, port);
             activeServers.add(server);
-          //  System.out.println("  Registered: " + server);
+            // System.out.println(" Registered: " + server);
         }
-        System.out.println("\n[INFO] Running initial health check of all ports...");
-        performInitialHealthCheck();
+        System.out.println("\n[Info]  initial health check of all ports num's...");
+        // intal check helps in identifying active ports for first time when
+        // loadbalancer starts
+        performingInitialHealthCheck();
 
         HealthMonitor monitor = new HealthMonitor(activeServers);
         monitor.start();
     }
 
-    private void performInitialHealthCheck() {
+    private void performingInitialHealthCheck() {
         for (ServerInstance server : activeServers) {
-            boolean reachable = isServerReachable(server);
-            if (reachable) {
+            boolean currentStatus = isServerReachable(server);
+            if (currentStatus) {
                 server.setHealthy(true);
-                System.out.println("  [OK] " + server + " is reachable");
+                System.out.println("  [Ok] " + server + " is reachable");
             } else {
                 server.setHealthy(false);
-                System.out.println("  [DOWN] " + server + " is unreachable");
+                System.out.println("  [Down] " + server + " is unreachable");
             }
         }
         System.out.println();
     }
 
     private boolean isServerReachable(ServerInstance server) {
-        try (Socket s = new Socket(server.getHostname(), server.getPortNumber())) {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(server.getHostname(), server.getPortNumber()),
+                    HEALTH_CHECK_CONNECT_TIMEOUT_MS);
             return true;
         } catch (IOException e) {
             return false;
         }
     }
- //Round robin selection of next available healthy server
+
+    // Round robin selection of next available healthy server
     private ServerInstance getNextServer() {
         int attempts = 0;
         while (attempts < activeServers.size()) {
@@ -149,16 +162,16 @@ public class LoadBalancer {
                 return server;
             attempts++;
         }
-        System.err.println("[ERROR] All backend servers are offline!");
+        System.err.println("[Error] All backend servers are offline.....");
         return null;
     }
 
     public void start() throws IOException {
-        System.out.println("[INFO] Load Balancer listening on port " + LOADBALANCE_PORT + "...");
+        System.out.println("[Info] Load Balancer listening on port num>>>" + LOADBALANCE_PORT + "....");
         try (ServerSocket serverSocket = new ServerSocket(LOADBALANCE_PORT)) {
             while (true) {
                 Socket clientSocket = serverSocket.accept();
-                System.out.println("[CONNECTION] Client connected: " + clientSocket.getInetAddress());
+                System.out.println("[Connection] Client connected: " + clientSocket.getInetAddress());
                 new Thread(() -> handleClient(clientSocket)).start();
             }
         }
@@ -169,35 +182,59 @@ public class LoadBalancer {
         if (targetServer == null) {
             try {
                 clientSocket.close();
-            } catch (IOException ignored) {
+            } catch (IOException e) {
             }
             return;
         }
-        System.out.println("[ROUTE] Routing client to: " + targetServer);
+        System.out.println("[Route ] Routing client to : " + targetServer);
 
-        try (Socket backendSocket = new Socket(targetServer.getHostname(), targetServer.getPortNumber())) {
-            Thread clientToBackend = new DataRelay(clientSocket.getInputStream(), backendSocket.getOutputStream());
-            Thread backendToClient = new DataRelay(backendSocket.getInputStream(), clientSocket.getOutputStream());
+        Socket backendSocket = null;
+        try {
+            // setting client read timeout to avoid blocking forever
+            try {
+                clientSocket.setSoTimeout(SOCKET_READ_TIMEOUT_MS);
+            } catch (SocketException se) {
+                // ignore if it fails
+            }
+
+            backendSocket = new Socket();
+            backendSocket.connect(new InetSocketAddress(targetServer.getHostname(), targetServer.getPortNumber()),
+                    BACKEND_CONNECT_TIMEOUT_MS);
+            // set read timeout on backend
+            try {
+                backendSocket.setSoTimeout(SOCKET_READ_TIMEOUT_MS);
+            } catch (SocketException se) {
+                // ignore
+            }
+
+            Thread clientToBackend = new connectionHandler(clientSocket.getInputStream(), backendSocket.getOutputStream());
+            Thread backendToClient = new connectionHandler(backendSocket.getInputStream(), clientSocket.getOutputStream());
             clientToBackend.start();
             backendToClient.start();
             clientToBackend.join();
             backendToClient.join();
         } catch (Exception e) {
-            System.err.println("[ERROR] Failed to route to " + targetServer + ": " + e.getMessage());
+            System.err.println("[Error] Failed to route to " + targetServer + ": " + e.getMessage());
         } finally {
+            if (backendSocket != null) {
+                try {
+                    backendSocket.close();
+                } catch (IOException e) {
+                }
+            }
             try {
                 clientSocket.close();
             } catch (IOException e) {
-                //nothing to do
+                // nothing to do
             }
         }
     }
 
-    private static class DataRelay extends Thread {
+    private static class connectionHandler extends Thread {
         private final InputStream inputStream;
         private final OutputStream outputStream;
 
-        public DataRelay(InputStream inputStream, OutputStream outputStream) {
+        public connectionHandler(InputStream inputStream, OutputStream outputStream) {
             this.inputStream = inputStream;
             this.outputStream = outputStream;
         }
@@ -212,12 +249,12 @@ public class LoadBalancer {
                     outputStream.flush();
                 }
             } catch (IOException e) {
-                // Connection closed, nothing to do
+                // Connection is closed, nothing to do
             }
         }
     }
 
     public static void main(String[] args) throws IOException {
-        new LoadBalancer().start(); //start the load balancer
+        new LoadBalancer().start(); // start the load balancer
     }
 }

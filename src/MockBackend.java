@@ -8,12 +8,12 @@ public class MockBackend {
 
     public static void main(String[] args) throws IOException {
         if (args.length == 0) {
-            System.err.println("[ERROR] Port required");
+            System.err.println("[Error] Port is  required");
             return;
         }
         int port = Integer.parseInt(args[0]);
         try (ServerSocket ss = new ServerSocket(port)) {
-            System.out.println("[INFO] MockBackend listening on port " + port);
+            System.out.println("[Info] MockBackend listening on port num " + port);
             while (true) {
                 Socket client = ss.accept();
                 new Thread(() -> handleClient(client, port)).start();
@@ -29,7 +29,7 @@ public class MockBackend {
             if (firstLine != null) {
                 String ts = LocalDateTime.now().format(TIME_FORMAT);
                 System.out.println("[" + port + "] [" + ts + "] " + firstLine);
-                out.println("[Server:" + port + "] OK");
+                out.println("[Server:" + port + "] Ok");
             }
             
         } catch (IOException e) {
